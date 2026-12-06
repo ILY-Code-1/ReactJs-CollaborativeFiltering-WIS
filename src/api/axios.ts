@@ -1,0 +1,167 @@
+import axios, { AxiosError } from 'axios';
+import type { InternalAxiosRequestConfig } from 'axios';
+import type { RefreshTokenRequest, RefreshTokenResponse } from '../types/auth';
+import {
+  clearAuthSession,
+  getAccessToken,
+  getAuthSource,
+  getRefreshToken,
+  saveTokens,
+} from '../utils/storage';
+import { mockApiAdapter } from './mockAdapter';
+
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
+
+interface QueuedRequest {
+  resolve: (token: string) => void;
+  reject: (error: unknown) => void;
+}
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+
+export const IS_MOCK_API_ENABLED =
+  import.meta.env.VITE_USE_MOCK_API === 'true';
+
+const axiosConfig = {
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  ...(IS_MOCK_API_ENABLED ? { adapter: mockApiAdapter } : {}),
+};
+
+/**
+ * Primary Axios client used across the application.
+ * Automatically attaches Bearer token and handles 401 token rotation.
+ */
+export const apiClient = axios.create(axiosConfig);
+
+/**
+ * Separate Axios client without response refresh interceptor to avoid
+ * infinite recursion when calling refresh-token or logout endpoints.
+ */
+const refreshClient = axios.create(axiosConfig);
+
+let isRefreshing = false;
+let failedQueue: QueuedRequest[] = [];
+
+function processQueue(error: unknown, newAccessToken: string | null = null): void {
+  failedQueue.forEach(({ resolve, reject }) => {
+    if (error || !newAccessToken) {
+      reject(error);
+    } else {
+      resolve(newAccessToken);
+    }
+  });
+  failedQueue = [];
+}
+
+function isAuthEndpoint(url?: string): boolean {
+  if (!url) return false;
+  return (
+    url.includes('/auth/login') ||
+    url.includes('/auth/qr-area/login') ||
+    url.includes('/auth/qr-area/verify') ||
+    url.includes('/auth/refresh-token') ||
+    url.includes('/auth/qr-area/refresh-token')
+  );
+}
+
+/**
+ * Calls the appropriate refresh endpoint based on current session origin (`web` vs `qr`).
+ */
+export async function requestTokenRefresh(
+  refreshToken: string,
+  source: 'web' | 'qr' = getAuthSource(),
+): Promise<RefreshTokenResponse> {
+  const endpoint =
+    source === 'qr' ? '/auth/qr-area/refresh-token' : '/auth/refresh-token';
+
+  // TODO: Integrate with backend API
+  const { data } = await refreshClient.post<RefreshTokenResponse>(endpoint, {
+    refresh_token: refreshToken,
+  } satisfies RefreshTokenRequest);
+
+  return data;
+}
+
+// Request Interceptor: Attach active access token
+apiClient.interceptors.request.use(
+  (config: InternalAxiosRequestConfig) => {
+    const token = getAccessToken();
+    if (token && !isAuthEndpoint(config.url)) {
+      config.headers.set('Authorization', `Bearer ${token}`);
+    }
+    return config;
+  },
+  (error) => Promise.reject(error),
+);
+
+// Response Interceptor: Handle 401 Unauthorized & token rotation with queueing
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error: AxiosError) => {
+    const originalRequest = error.config as RetryableRequestConfig | undefined;
+
+    if (
+      !originalRequest ||
+      error.response?.status !== 401 ||
+      originalRequest._retry ||
+      isAuthEndpoint(originalRequest.url)
+    ) {
+      return Promise.reject(error);
+    }
+
+    const storedRefreshToken = getRefreshToken();
+    if (!storedRefreshToken) {
+      clearAuthSession();
+      if (window.location.pathname !== '/login') {
+        window.location.replace('/login');
+      }
+      return Promise.reject(error);
+    }
+
+    if (isRefreshing) {
+      return new Promise<string>((resolve, reject) => {
+        failedQueue.push({ resolve, reject });
+      }).then((newAccessToken) => {
+        originalRequest.headers.set('Authorization', `Bearer ${newAccessToken}`);
+        return apiClient(originalRequest);
+      });
+    }
+
+    originalRequest._retry = true;
+    isRefreshing = true;
+
+    try {
+      const refreshed = await requestTokenRefresh(storedRefreshToken, getAuthSource());
+      saveTokens(refreshed.access_token, refreshed.refresh_token);
+      processQueue(null, refreshed.access_token);
+
+      originalRequest.headers.set('Authorization', `Bearer ${refreshed.access_token}`);
+      return apiClient(originalRequest);
+    } catch (refreshError) {
+      processQueue(refreshError, null);
+      clearAuthSession();
+
+      const refreshStatus = axios.isAxiosError(refreshError)
+        ? refreshError.response?.status
+        : undefined;
+
+      if (refreshStatus === 401 || refreshStatus === 403 || refreshStatus === undefined) {
+        if (window.location.pathname !== '/login') {
+          window.location.replace('/login');
+        }
+      }
+
+      return Promise.reject(refreshError);
+    } finally {
+      isRefreshing = false;
+    }
+  },
+);
+
+export default apiClient;
