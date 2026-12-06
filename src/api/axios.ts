@@ -19,11 +19,22 @@ interface QueuedRequest {
   reject: (error: unknown) => void;
 }
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+const rawApiBaseUrl = String(import.meta.env.VITE_API_BASE_URL ?? '').trim();
+const rawMockFlag = String(import.meta.env.VITE_USE_MOCK_API ?? '')
+  .trim()
+  .toLowerCase();
 
+const API_BASE_URL = rawApiBaseUrl || 'http://localhost:5000/api';
+
+/**
+ * Mode Mock API:
+ * - `VITE_USE_MOCK_API=false` -> selalu pakai Backend Live API.
+ * - `VITE_USE_MOCK_API=true`  -> selalu pakai Mock API.
+ * - Jika belum diset (misal deploy demo langsung ke Vercel tanpa setup env) ->
+ *   otomatis aktif selama `VITE_API_BASE_URL` belum diisi URL backend live.
+ */
 export const IS_MOCK_API_ENABLED =
-  import.meta.env.VITE_USE_MOCK_API === 'true';
+  rawMockFlag === 'true' || (rawMockFlag === '' && !rawApiBaseUrl);
 
 const axiosConfig = {
   baseURL: API_BASE_URL,
