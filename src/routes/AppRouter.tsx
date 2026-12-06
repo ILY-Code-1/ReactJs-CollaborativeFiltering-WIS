@@ -71,7 +71,11 @@ export function AppRouter() {
         <Route
           path="/cleaner/checklist/:areaId"
           element={
-            <ProtectedRoute allowedRoles={['cleaner']} requiredAuthSource="qr">
+            <ProtectedRoute
+              allowedRoles={['cleaner']}
+              requiredAuthSource="qr"
+              preferQrFallback
+            >
               <CleanerChecklistPlaceholderPage />
             </ProtectedRoute>
           }
@@ -80,7 +84,10 @@ export function AppRouter() {
         <Route
           path="/supervisor/inspection/:areaId"
           element={
-            <ProtectedRoute allowedRoles={['supervisor', 'admin']}>
+            <ProtectedRoute
+              allowedRoles={['supervisor', 'admin']}
+              preferQrFallback
+            >
               <SupervisorInspectionPlaceholderPage />
             </ProtectedRoute>
           }

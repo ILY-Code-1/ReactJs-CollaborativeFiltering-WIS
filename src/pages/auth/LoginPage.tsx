@@ -82,20 +82,30 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showLogoutToast, setShowLogoutToast] = useState<boolean>(() =>
-    Boolean((location.state as { logoutSuccess?: boolean } | null)?.logoutSuccess),
-  );
+  const [showLogoutToast, setShowLogoutToast] = useState<boolean>(() => {
+    const fromState = Boolean(
+      (location.state as { logoutSuccess?: boolean } | null)?.logoutSuccess,
+    );
+    const fromStorage = sessionStorage.getItem('wis_logout_toast') === '1';
+    return fromState || fromStorage;
+  });
 
   const usernameRef = useRef<HTMLInputElement>(null);
   const pinRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const state = location.state as { logoutSuccess?: boolean } | null;
-    if (!state?.logoutSuccess) return;
+    const fromStorage = sessionStorage.getItem('wis_logout_toast') === '1';
 
-    setShowLogoutToast(true);
-    // Clear history state so refreshing /login does not replay the toast
-    navigate(location.pathname, { replace: true, state: null });
+    if (fromStorage) {
+      sessionStorage.removeItem('wis_logout_toast');
+      setShowLogoutToast(true);
+    }
+
+    if (state?.logoutSuccess) {
+      setShowLogoutToast(true);
+      navigate(location.pathname, { replace: true, state: null });
+    }
   }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
@@ -225,7 +235,7 @@ export function LoginPage() {
         />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between px-7 py-5">
           <p className="text-xs font-medium tracking-wide text-white/90">
-            &copy; 2026 PT WIS Indonesia Services.
+            &copy; 2026 PT WIS.
           </p>
           <span
             aria-hidden="true"

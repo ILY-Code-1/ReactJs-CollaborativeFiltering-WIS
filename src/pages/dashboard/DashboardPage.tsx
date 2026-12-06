@@ -42,10 +42,11 @@ export function DashboardPage() {
   const handleConfirmLogout = async () => {
     setIsLoggingOut(true);
     try {
+      sessionStorage.setItem('wis_logout_toast', '1');
       // TODO: Integrate with backend API (POST /auth/logout)
       await logout();
       setIsLogoutModalOpen(false);
-      navigate('/login', { replace: true, state: { logoutSuccess: true } });
+      navigate('/login', { replace: true });
     } finally {
       setIsLoggingOut(false);
     }

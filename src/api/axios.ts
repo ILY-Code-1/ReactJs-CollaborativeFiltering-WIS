@@ -5,6 +5,7 @@ import {
   clearAuthSession,
   getAccessToken,
   getAuthSource,
+  getLastQrToken,
   getRefreshToken,
   saveTokens,
 } from '../utils/storage';
@@ -111,6 +112,16 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
+function redirectToSessionLogin(source: 'web' | 'qr'): void {
+  const lastQrToken = getLastQrToken();
+  const targetPath =
+    source === 'qr' && lastQrToken ? `/area/${lastQrToken}` : '/login';
+
+  if (window.location.pathname !== targetPath) {
+    window.location.replace(targetPath);
+  }
+}
+
 // Response Interceptor: Handle 401 Unauthorized & token rotation with queueing
 apiClient.interceptors.response.use(
   (response) => response,
@@ -126,12 +137,11 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    const sessionSource = getAuthSource();
     const storedRefreshToken = getRefreshToken();
     if (!storedRefreshToken) {
       clearAuthSession();
-      if (window.location.pathname !== '/login') {
-        window.location.replace('/login');
-      }
+      redirectToSessionLogin(sessionSource);
       return Promise.reject(error);
     }
 
@@ -148,7 +158,7 @@ apiClient.interceptors.response.use(
     isRefreshing = true;
 
     try {
-      const refreshed = await requestTokenRefresh(storedRefreshToken, getAuthSource());
+      const refreshed = await requestTokenRefresh(storedRefreshToken, sessionSource);
       saveTokens(refreshed.access_token, refreshed.refresh_token);
       processQueue(null, refreshed.access_token);
 
@@ -163,9 +173,7 @@ apiClient.interceptors.response.use(
         : undefined;
 
       if (refreshStatus === 401 || refreshStatus === 403 || refreshStatus === undefined) {
-        if (window.location.pathname !== '/login') {
-          window.location.replace('/login');
-        }
+        redirectToSessionLogin(sessionSource);
       }
 
       return Promise.reject(refreshError);

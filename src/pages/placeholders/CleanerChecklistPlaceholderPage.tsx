@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ClipboardCheck, Loader2, LogOut, MapPin } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getLastQrToken } from '../../utils/storage';
 import WisLogo from '../../components/WisLogo';
 import LogoutConfirmModal from '../../components/LogoutConfirmModal';
 
@@ -15,9 +16,11 @@ export function CleanerChecklistPlaceholderPage() {
   const handleConfirmLogout = async () => {
     setIsLoggingOut(true);
     try {
+      const lastQrToken = getLastQrToken();
+      sessionStorage.setItem('wis_logout_toast', '1');
       await logout();
       setIsLogoutModalOpen(false);
-      navigate('/login', { replace: true, state: { logoutSuccess: true } });
+      navigate(lastQrToken ? `/area/${lastQrToken}` : '/login', { replace: true });
     } finally {
       setIsLoggingOut(false);
     }

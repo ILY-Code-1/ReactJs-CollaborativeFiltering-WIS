@@ -3,21 +3,27 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { AuthSource, UserRole } from '../types/auth';
+import { getAccessToken, getLastQrToken, getStoredUser } from '../utils/storage';
 
 interface ProtectedRouteProps {
   children: ReactNode;
   allowedRoles?: UserRole[];
   requiredAuthSource?: AuthSource;
+  preferQrFallback?: boolean;
 }
 
 export function ProtectedRoute({
   children,
   allowedRoles,
   requiredAuthSource,
+  preferQrFallback = false,
 }: ProtectedRouteProps) {
   const { isAuthenticated, isInitializing, user, authSource, activeAreaId } =
     useAuth();
   const location = useLocation();
+
+  const lastQrToken = preferQrFallback ? getLastQrToken() : null;
+  const unauthTarget = lastQrToken ? `/area/${lastQrToken}` : '/login';
 
   if (isInitializing) {
     return (
@@ -32,12 +38,15 @@ export function ProtectedRoute({
     );
   }
 
-  if (!isAuthenticated || !user) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+  // Synchronously verify persisted storage too (prevents Back-button / bfcache / cross-tab bypass)
+  const hasPersistedSession = Boolean(getAccessToken() && getStoredUser());
+
+  if (!isAuthenticated || !user || !hasPersistedSession) {
+    return <Navigate to={unauthTarget} replace state={{ from: location }} />;
   }
 
   if (requiredAuthSource && authSource !== requiredAuthSource) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={unauthTarget} replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
@@ -47,7 +56,7 @@ export function ProtectedRoute({
     if (user.role === 'admin' || user.role === 'supervisor') {
       return <Navigate to="/dashboard" replace />;
     }
-    return <Navigate to="/login" replace />;
+    return <Navigate to={unauthTarget} replace />;
   }
 
   return <>{children}</>;

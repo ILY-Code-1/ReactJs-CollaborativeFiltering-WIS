@@ -7,7 +7,18 @@ const STORAGE_KEYS = {
   AUTH_SOURCE: 'wis_auth_source',
   ACTIVE_AREA_ID: 'wis_active_area_id',
   ACTIVE_AREA_NAME: 'wis_active_area_name',
+  LAST_QR_TOKEN: 'wis_last_qr_token',
 } as const;
+
+export function saveLastQrToken(token: string): void {
+  if (token.trim()) {
+    sessionStorage.setItem(STORAGE_KEYS.LAST_QR_TOKEN, token.trim());
+  }
+}
+
+export function getLastQrToken(): string | null {
+  return sessionStorage.getItem(STORAGE_KEYS.LAST_QR_TOKEN);
+}
 
 export const AUTH_CLEARED_EVENT = 'wis:auth-cleared';
 export const AUTH_TOKENS_UPDATED_EVENT = 'wis:auth-tokens-updated';

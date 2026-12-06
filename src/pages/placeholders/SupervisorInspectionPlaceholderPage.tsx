@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ClipboardList, LayoutGrid, Loader2, LogOut, MapPin } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getLastQrToken } from '../../utils/storage';
 import WisLogo from '../../components/WisLogo';
 import LogoutConfirmModal from '../../components/LogoutConfirmModal';
 
@@ -15,9 +16,11 @@ export function SupervisorInspectionPlaceholderPage() {
   const handleConfirmLogout = async () => {
     setIsLoggingOut(true);
     try {
+      const lastQrToken = getLastQrToken();
+      sessionStorage.setItem('wis_logout_toast', '1');
       await logout();
       setIsLogoutModalOpen(false);
-      navigate('/login', { replace: true, state: { logoutSuccess: true } });
+      navigate(lastQrToken ? `/area/${lastQrToken}` : '/login', { replace: true });
     } finally {
       setIsLoggingOut(false);
     }
@@ -57,6 +60,7 @@ export function SupervisorInspectionPlaceholderPage() {
         <div className="mt-6 flex flex-col gap-2.5">
           <Link
             to="/dashboard"
+            replace
             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1E40AF]"
           >
             <LayoutGrid className="h-4 w-4" aria-hidden="true" />

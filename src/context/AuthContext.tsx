@@ -25,6 +25,7 @@ import {
   getStoredSession,
   isTokenExpired,
   saveAuthSession,
+  saveLastQrToken,
   saveTokens,
 } from '../utils/storage';
 
@@ -138,8 +139,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [resetLocalState]);
 
-  // Keep React state synchronized with Axios interceptor token rotations & clears
+  // Keep React state synchronized with Axios interceptor, cross-tab storage, & browser Back/Forward (bfcache)
   useEffect(() => {
+    const syncWithStorage = () => {
+      const stored = getStoredSession();
+      if (!stored.user || !stored.accessToken) {
+        resetLocalState();
+      }
+    };
+
     const handleAuthCleared = () => {
       resetLocalState();
     };
@@ -155,12 +163,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        syncWithStorage();
+      }
+    };
+
     window.addEventListener(AUTH_CLEARED_EVENT, handleAuthCleared);
     window.addEventListener(AUTH_TOKENS_UPDATED_EVENT, handleTokensUpdated);
+    window.addEventListener('storage', syncWithStorage);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('popstate', syncWithStorage);
 
     return () => {
       window.removeEventListener(AUTH_CLEARED_EVENT, handleAuthCleared);
       window.removeEventListener(AUTH_TOKENS_UPDATED_EVENT, handleTokensUpdated);
+      window.removeEventListener('storage', syncWithStorage);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('popstate', syncWithStorage);
     };
   }, [resetLocalState]);
 
@@ -206,6 +226,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error('Akun Anda saat ini tidak aktif. Hubungi Supervisor.');
     }
 
+    saveLastQrToken(payload.qr_token);
+
     saveAuthSession({
       accessToken: data.access_token,
       refreshToken: data.refresh_token,
@@ -228,6 +250,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     const currentRefreshToken = refreshToken ?? getStoredSession().refreshToken;
 
+    // Immediately revoke local session so Back button / other tabs can never re-enter
+    clearAuthSession();
+    resetLocalState();
+
     try {
       if (currentRefreshToken) {
         // TODO: Integrate with backend API
@@ -236,10 +262,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } satisfies LogoutRequest);
       }
     } catch {
-      // Ignore network/token errors during logout so local session is always cleared
-    } finally {
-      clearAuthSession();
-      resetLocalState();
+      // Local session is already cleared; ignore network/token errors during logout
     }
   }, [refreshToken, resetLocalState]);
 

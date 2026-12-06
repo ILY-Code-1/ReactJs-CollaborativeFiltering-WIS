@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   AlertCircle,
+  CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
@@ -11,9 +12,11 @@ import {
   RefreshCw,
   ShieldAlert,
   User,
+  X,
 } from 'lucide-react';
 import apiClient from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
+import { saveLastQrToken } from '../../utils/storage';
 import type {
   ApiErrorResponse,
   QrAreaInfo,
@@ -125,9 +128,25 @@ export function QrAreaLoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [activeDialog, setActiveDialog] = useState<InfoDialogContent | null>(null);
+  const [showLogoutToast, setShowLogoutToast] = useState<boolean>(
+    () => sessionStorage.getItem('wis_logout_toast') === '1',
+  );
 
   const usernameRef = useRef<HTMLInputElement>(null);
   const pinRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (sessionStorage.getItem('wis_logout_toast') === '1') {
+      sessionStorage.removeItem('wis_logout_toast');
+      setShowLogoutToast(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showLogoutToast) return;
+    const timer = window.setTimeout(() => setShowLogoutToast(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [showLogoutToast]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -154,6 +173,7 @@ export function QrAreaLoginPage() {
 
         if (!isCancelled) {
           if (data.valid && data.area) {
+            saveLastQrToken(token);
             setAreaInfo(data.area);
             setVerifyStatus('valid');
           } else {
@@ -296,6 +316,33 @@ export function QrAreaLoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[radial-gradient(ellipse_at_top,_rgba(224,242,254,0.65),_rgba(248,250,252,1)_60%)]">
+      {/* Logout Success Toast Pop-up */}
+      {showLogoutToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-5 right-5 z-50 flex w-[min(92vw,22rem)] items-start gap-3 rounded-xl border border-emerald-200 bg-white p-4 shadow-xl shadow-slate-900/10"
+        >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-900">Berhasil Keluar</p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Sesi form area Anda telah diakhiri dengan aman.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowLogoutToast(false)}
+            aria-label="Tutup notifikasi"
+            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Top Brand Header */}
       <header className="w-full px-5 pt-5 pb-2 sm:px-8 sm:pt-6">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
