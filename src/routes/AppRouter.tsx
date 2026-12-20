@@ -4,9 +4,14 @@ import { useAuth } from '../context/AuthContext';
 import ProtectedRoute from '../components/ProtectedRoute';
 import LoginPage from '../pages/auth/LoginPage';
 import QrAreaLoginPage from '../pages/auth/QrAreaLoginPage';
+import DashboardLayout from '../components/layout/DashboardLayout';
 import DashboardPage from '../pages/dashboard/DashboardPage';
-import CleanerChecklistPlaceholderPage from '../pages/placeholders/CleanerChecklistPlaceholderPage';
-import SupervisorInspectionPlaceholderPage from '../pages/placeholders/SupervisorInspectionPlaceholderPage';
+import ChecklistReviewPage from '../pages/checklist/ChecklistReviewPage';
+import ChecklistDetailPage from '../pages/checklist/ChecklistDetailPage';
+import CollaborativeFilteringPage from '../pages/collaborative-filtering/CollaborativeFilteringPage';
+import SettingsPage from '../pages/settings/SettingsPage';
+import CleanerChecklistPage from '../pages/cleaner/CleanerChecklistPage';
+import SupervisorInspectionPage from '../pages/supervisor/SupervisorInspectionPage';
 
 function RootRedirect() {
   const { isAuthenticated, isInitializing, user, activeAreaId } = useAuth();
@@ -63,10 +68,16 @@ export function AppRouter() {
           path="/dashboard"
           element={
             <ProtectedRoute allowedRoles={['supervisor', 'admin']}>
-              <DashboardPage />
+              <DashboardLayout />
             </ProtectedRoute>
           }
-        />
+        >
+          <Route index element={<DashboardPage />} />
+          <Route path="checklist" element={<ChecklistReviewPage />} />
+          <Route path="checklist/:sessionId" element={<ChecklistDetailPage />} />
+          <Route path="collaborative-filtering" element={<CollaborativeFilteringPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+        </Route>
 
         <Route
           path="/cleaner/checklist/:areaId"
@@ -76,7 +87,7 @@ export function AppRouter() {
               requiredAuthSource="qr"
               preferQrFallback
             >
-              <CleanerChecklistPlaceholderPage />
+              <CleanerChecklistPage />
             </ProtectedRoute>
           }
         />
@@ -88,7 +99,7 @@ export function AppRouter() {
               allowedRoles={['supervisor', 'admin']}
               preferQrFallback
             >
-              <SupervisorInspectionPlaceholderPage />
+              <SupervisorInspectionPage />
             </ProtectedRoute>
           }
         />

@@ -20,7 +20,6 @@ import { saveLastQrToken } from '../../utils/storage';
 import type {
   ApiErrorResponse,
   QrAreaInfo,
-  QrAreaVerifyResponse,
 } from '../../types/auth';
 import WisLogo from '../../components/WisLogo';
 import InfoDialogModal, {
@@ -163,23 +162,69 @@ export function QrAreaLoginPage() {
       setSubmitError(null);
 
       try {
-        // TODO: Integrate with backend API (GET /auth/qr-area/verify?token={token})
-        const { data } = await apiClient.get<QrAreaVerifyResponse>(
+        const { data: rawData } = await apiClient.get<unknown>(
           '/auth/qr-area/verify',
           {
             params: { token },
           },
         );
 
+        const rawObj =
+          rawData && typeof rawData === 'object'
+            ? (rawData as Record<string, unknown>)
+            : {};
+        const unwrapped =
+          rawObj.data && typeof rawObj.data === 'object'
+            ? (rawObj.data as Record<string, unknown>)
+            : rawObj;
+        const areaObj =
+          unwrapped.area && typeof unwrapped.area === 'object'
+            ? (unwrapped.area as Record<string, unknown>)
+            : unwrapped;
+
+        const hasArea = Boolean(areaObj.area_id ?? areaObj.id ?? areaObj.area_name ?? areaObj.name);
+        const isValid = unwrapped.valid !== false && hasArea;
+
         if (!isCancelled) {
-          if (data.valid && data.area) {
+          if (isValid) {
+            const building = String(areaObj.building ?? '');
+            const floor = String(areaObj.floor ?? '');
+            const locationLabel = String(
+              areaObj.location_label ??
+                ([building, floor].filter(Boolean).join(' • ') || 'Area Operasional'),
+            );
+            const rawPriority = String(areaObj.priority_label ?? areaObj.priority ?? 'Sedang').toLowerCase();
+            const priorityLabel: QrAreaInfo['priority_label'] =
+              rawPriority === 'tinggi' || rawPriority === 'high'
+                ? 'Tinggi'
+                : rawPriority === 'rendah' || rawPriority === 'low'
+                  ? 'Rendah'
+                  : 'Sedang';
+
+            const normalizedArea: QrAreaInfo = {
+              area_id: Number(areaObj.area_id ?? areaObj.id ?? 0),
+              qr_token: String(areaObj.qr_token ?? token),
+              area_name: String(areaObj.area_name ?? areaObj.name ?? 'Area'),
+              building,
+              floor,
+              location_label: locationLabel,
+              priority_label: priorityLabel,
+              priority_updated_at:
+                typeof areaObj.priority_updated_at === 'string'
+                  ? areaObj.priority_updated_at
+                  : undefined,
+              is_active: areaObj.is_active !== false,
+            };
+
             saveLastQrToken(token);
-            setAreaInfo(data.area);
+            setAreaInfo(normalizedArea);
             setVerifyStatus('valid');
           } else {
             setVerifyStatus('invalid');
             setInvalidMessage(
-              data.message || 'Kode QR area tidak ditemukan di sistem.',
+              typeof unwrapped.message === 'string'
+                ? unwrapped.message
+                : 'Kode QR area tidak ditemukan di sistem.',
             );
           }
         }

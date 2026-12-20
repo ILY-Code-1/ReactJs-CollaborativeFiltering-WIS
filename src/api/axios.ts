@@ -25,7 +25,7 @@ const rawMockFlag = String(import.meta.env.VITE_USE_MOCK_API ?? '')
   .trim()
   .toLowerCase();
 
-const API_BASE_URL = rawApiBaseUrl || 'http://localhost:5000/api';
+const API_BASE_URL = rawApiBaseUrl || 'http://202.155.13.189';
 
 /**
  * Mode Mock API:
@@ -83,21 +83,24 @@ function isAuthEndpoint(url?: string): boolean {
 }
 
 /**
- * Calls the appropriate refresh endpoint based on current session origin (`web` vs `qr`).
+ * Calls POST /auth/refresh-token to rotate the access & refresh tokens.
  */
 export async function requestTokenRefresh(
   refreshToken: string,
-  source: 'web' | 'qr' = getAuthSource(),
+  _source: 'web' | 'qr' = getAuthSource(),
 ): Promise<RefreshTokenResponse> {
-  const endpoint =
-    source === 'qr' ? '/auth/qr-area/refresh-token' : '/auth/refresh-token';
-
-  // TODO: Integrate with backend API
-  const { data } = await refreshClient.post<RefreshTokenResponse>(endpoint, {
+  const { data } = await refreshClient.post<
+    RefreshTokenResponse | { data?: RefreshTokenResponse }
+  >('/auth/refresh-token', {
     refresh_token: refreshToken,
   } satisfies RefreshTokenRequest);
 
-  return data;
+  const payload =
+    data && typeof data === 'object' && 'data' in data && data.data
+      ? data.data
+      : (data as RefreshTokenResponse);
+
+  return payload;
 }
 
 // Request Interceptor: Attach active access token

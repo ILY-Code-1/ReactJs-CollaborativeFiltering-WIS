@@ -17,32 +17,40 @@ import type {
   WebLoginRequest,
   WebLoginResponse,
 } from '../types/auth';
+import type { Area } from '../types/data';
+import { db, getAreaByQrToken, getUserById } from '../data';
 
 const MOCK_DELAY_MS = 350;
 
-const MOCK_QR_AREAS: Record<string, QrAreaInfo> = {
-  qr_aktif_01: {
-    area_id: 4,
-    qr_token: 'qr_aktif_01',
-    area_name: 'Toilet Pria Lt. 2',
-    building: 'GEDUNG A',
-    floor: 'LANTAI 2',
-    location_label: 'GEDUNG A • LANTAI 2',
-    priority_label: 'Tinggi',
-    priority_updated_at: 'Diperbarui 14:00 WIB',
-    is_active: true,
-  },
-  qr_normal_02: {
-    area_id: 4,
-    qr_token: 'qr_normal_02',
-    area_name: 'Lobby Utama',
-    building: 'GEDUNG A',
-    floor: 'LANTAI 1',
-    location_label: 'GEDUNG A • LANTAI 1',
-    priority_label: 'Sedang',
-    is_active: true,
-  },
-};
+function toQrAreaInfo(area: Area): QrAreaInfo {
+  return {
+    area_id: area.id,
+    qr_token: area.qr_token,
+    area_name: area.name,
+    building: area.building,
+    floor: area.floor,
+    location_label: `${area.building} • ${area.floor}`,
+    priority_label: area.priority_label,
+    priority_updated_at: area.priority_updated_at,
+    is_active: area.is_active,
+  };
+}
+
+/** Cari akun demo dari dummy-data.json berdasarkan username + PIN. */
+function findDemoUser(username: string, pin: string): AuthUser | null {
+  const account = db.demo_accounts.find(
+    (acc) => acc.username === username && acc.pin === pin,
+  );
+  const user = account ? getUserById(account.user_id) : undefined;
+  if (!user) return null;
+  return {
+    id: user.id,
+    username: user.username,
+    full_name: user.full_name,
+    role: user.role,
+    is_active: user.is_active,
+  };
+}
 
 function encodeBase64Url(input: string): string {
   return btoa(input).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -155,15 +163,8 @@ export const mockApiAdapter: AxiosAdapter = async (config) => {
     const username = (body.username ?? '').trim().toLowerCase();
     const pin = (body.pin ?? '').trim();
 
-    if (username === 'admin' && pin === '123456') {
-      const user: AuthUser = {
-        id: 1,
-        username: 'admin',
-        full_name: 'Admin WIS',
-        role: 'supervisor',
-        is_active: true,
-      };
-
+    const user = findDemoUser(username, pin);
+    if (user) {
       const response: WebLoginResponse = {
         access_token: createMockJwt(
           { sub: user.id, username: user.username, role: user.role, source: 'web' },
@@ -186,7 +187,8 @@ export const mockApiAdapter: AxiosAdapter = async (config) => {
   // 2. GET /auth/qr-area/verify?token=...
   if (method === 'GET' && pathname === '/auth/qr-area/verify') {
     const token = (searchParams.get('token') ?? '').trim();
-    const area = MOCK_QR_AREAS[token];
+    const foundArea = getAreaByQrToken(token);
+    const area = foundArea ? toQrAreaInfo(foundArea) : undefined;
 
     if (area) {
       const response: QrAreaVerifyResponse = {
@@ -212,7 +214,8 @@ export const mockApiAdapter: AxiosAdapter = async (config) => {
     const pin = (body.pin ?? '').trim();
     const qrToken = (body.qr_token ?? '').trim();
 
-    const area = MOCK_QR_AREAS[qrToken];
+    const foundArea = getAreaByQrToken(qrToken);
+    const area = foundArea ? toQrAreaInfo(foundArea) : undefined;
     if (!area) {
       throw buildErrorResponse(
         config,
@@ -222,18 +225,11 @@ export const mockApiAdapter: AxiosAdapter = async (config) => {
       );
     }
 
-    if (pin === '123456' && username === 'cleaner') {
-      const user: AuthUser = {
-        id: 101,
-        username: 'cleaner',
-        full_name: 'Cleaner WIS',
-        role: 'cleaner',
-        is_active: true,
-      };
-
+    const user = findDemoUser(username, pin);
+    if (user) {
       const response: QrAreaLoginResponse = {
         access_token: createMockJwt(
-          { sub: user.id, username: user.username, role: user.role, area_id: 4, source: 'qr' },
+          { sub: user.id, username: user.username, role: user.role, area_id: area.area_id, source: 'qr' },
           900,
         ),
         refresh_token: createMockJwt(
@@ -241,35 +237,7 @@ export const mockApiAdapter: AxiosAdapter = async (config) => {
           60 * 60 * 24,
         ),
         user,
-        area_id: 4,
-        area_name: area.area_name,
-        location_label: area.location_label,
-        message: 'Login QR Area berhasil',
-      };
-
-      return buildSuccessResponse(config, 200, response);
-    }
-
-    if (pin === '123456' && username === 'admin') {
-      const user: AuthUser = {
-        id: 1,
-        username: 'admin',
-        full_name: 'Admin WIS',
-        role: 'supervisor',
-        is_active: true,
-      };
-
-      const response: QrAreaLoginResponse = {
-        access_token: createMockJwt(
-          { sub: user.id, username: user.username, role: user.role, area_id: 4, source: 'qr' },
-          900,
-        ),
-        refresh_token: createMockJwt(
-          { sub: user.id, username: user.username, type: 'refresh', source: 'qr' },
-          60 * 60 * 24,
-        ),
-        user,
-        area_id: 4,
+        area_id: area.area_id,
         area_name: area.area_name,
         location_label: area.location_label,
         message: 'Login QR Area berhasil',

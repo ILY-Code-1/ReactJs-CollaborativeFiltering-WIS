@@ -15,6 +15,7 @@ import type {
   LogoutResponse,
   QrAreaLoginRequest,
   QrAreaLoginResponse,
+  UserRole,
   WebLoginRequest,
   WebLoginResponse,
 } from '../types/auth';
@@ -44,6 +45,98 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+function decodeJwtPayload(token: string): Record<string, unknown> {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return {};
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    return JSON.parse(atob(padded)) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function normalizeRole(rawRole: unknown): UserRole {
+  const normalized = String(rawRole ?? '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'admin') return 'admin';
+  if (normalized === 'supervisor') return 'supervisor';
+  return 'cleaner';
+}
+
+function unwrapApiData(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    if (obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)) {
+      return obj.data as Record<string, unknown>;
+    }
+    return obj;
+  }
+  return {};
+}
+
+function normalizeLoginData(
+  raw: unknown,
+  fallbackUsername: string,
+): WebLoginResponse & { area_id?: number; area_name?: string; location_label?: string } {
+  const body = unwrapApiData(raw);
+  const accessToken = String(body.access_token ?? body.accessToken ?? '');
+  const refreshToken = String(body.refresh_token ?? body.refreshToken ?? '');
+  const jwt = accessToken ? decodeJwtPayload(accessToken) : {};
+  const rawUser =
+    body.user && typeof body.user === 'object'
+      ? (body.user as Record<string, unknown>)
+      : {};
+
+  const username = String(
+    rawUser.username ?? jwt.username ?? fallbackUsername,
+  );
+  const fullName = String(
+    rawUser.full_name ?? rawUser.fullName ?? rawUser.name ?? jwt.full_name ?? username,
+  );
+  const id = Number(rawUser.id ?? jwt.sub ?? jwt.user_id ?? 0);
+  const role = normalizeRole(rawUser.role ?? jwt.role);
+  const isActive =
+    typeof rawUser.is_active === 'boolean'
+      ? rawUser.is_active
+      : typeof rawUser.isActive === 'boolean'
+        ? rawUser.isActive
+        : true;
+
+  const rawArea =
+    body.area && typeof body.area === 'object'
+      ? (body.area as Record<string, unknown>)
+      : {};
+  const areaIdRaw = body.area_id ?? body.areaId ?? rawArea.id ?? jwt.area_id;
+  const areaId = areaIdRaw !== undefined && areaIdRaw !== null ? Number(areaIdRaw) : undefined;
+  const areaName =
+    typeof body.area_name === 'string'
+      ? body.area_name
+      : typeof rawArea.name === 'string'
+        ? rawArea.name
+        : undefined;
+  const locationLabel =
+    typeof body.location_label === 'string' ? body.location_label : undefined;
+
+  return {
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    user: {
+      id,
+      username,
+      full_name: fullName,
+      role,
+      is_active: isActive,
+    },
+    area_id: areaId,
+    area_name: areaName,
+    location_label: locationLabel,
+    message: typeof body.message === 'string' ? body.message : undefined,
+  };
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -185,11 +278,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [resetLocalState]);
 
   const loginWeb = useCallback(async (payload: WebLoginRequest) => {
-    // TODO: Integrate with backend API
-    const { data } = await apiClient.post<WebLoginResponse>('/auth/login', payload);
+    const { data: rawData } = await apiClient.post<unknown>('/auth/login', payload);
+    const data = normalizeLoginData(rawData, payload.username);
+
+    if (!data.access_token) {
+      throw new Error('Respons server tidak menyertakan access token.');
+    }
 
     if (data.user.role !== 'admin' && data.user.role !== 'supervisor') {
-      throw new Error('Username atau PIN salah');
+      throw new Error('Akun Cleaner hanya dapat masuk melalui pemindaian QR Area.');
     }
 
     if (data.user.is_active === false) {
@@ -216,35 +313,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loginQrArea = useCallback(async (payload: QrAreaLoginRequest) => {
-    // TODO: Integrate with backend API
-    const { data } = await apiClient.post<QrAreaLoginResponse>(
+    const { data: rawData } = await apiClient.post<unknown>(
       '/auth/qr-area/login',
       payload,
     );
+    const normalized = normalizeLoginData(rawData, payload.username);
 
-    if (data.user.is_active === false) {
+    if (!normalized.access_token) {
+      throw new Error('Respons server tidak menyertakan access token.');
+    }
+
+    if (normalized.user.is_active === false) {
       throw new Error('Akun Anda saat ini tidak aktif. Hubungi Supervisor.');
     }
+
+    const areaId = normalized.area_id ?? 0;
+    const response: QrAreaLoginResponse = {
+      ...normalized,
+      area_id: areaId,
+    };
 
     saveLastQrToken(payload.qr_token);
 
     saveAuthSession({
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      user: data.user,
+      accessToken: response.access_token,
+      refreshToken: response.refresh_token,
+      user: response.user,
       authSource: 'qr',
-      activeAreaId: data.area_id,
-      activeAreaName: data.area_name ?? null,
+      activeAreaId: response.area_id,
+      activeAreaName: response.area_name ?? null,
     });
 
-    setUser(data.user);
-    setAccessToken(data.access_token);
-    setRefreshToken(data.refresh_token);
+    setUser(response.user);
+    setAccessToken(response.access_token);
+    setRefreshToken(response.refresh_token);
     setAuthSource('qr');
-    setActiveAreaId(data.area_id);
-    setActiveAreaName(data.area_name ?? null);
+    setActiveAreaId(response.area_id);
+    setActiveAreaName(response.area_name ?? null);
 
-    return data;
+    return response;
   }, []);
 
   const logout = useCallback(async () => {
@@ -256,7 +363,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       if (currentRefreshToken) {
-        // TODO: Integrate with backend API
         await apiClient.post<LogoutResponse>('/auth/logout', {
           refresh_token: currentRefreshToken,
         } satisfies LogoutRequest);
