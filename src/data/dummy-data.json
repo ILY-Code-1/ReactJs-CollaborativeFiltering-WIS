@@ -6,14 +6,6 @@
     "now": "2026-11-18T14:00:00+07:00",
     "timezone_label": "WIB (UTC+7)"
   },
-  "demo_accounts": [
-    { "username": "admin", "pin": "123456", "user_id": 1 },
-    { "username": "agus.s", "pin": "123456", "user_id": 2 },
-    { "username": "maya.kartika", "pin": "123456", "user_id": 3 },
-    { "username": "cleaner", "pin": "123456", "user_id": 101 },
-    { "username": "rizky.p", "pin": "123456", "user_id": 100 },
-    { "username": "siti.r", "pin": "123456", "user_id": 102 }
-  ],
   "users": [
     { "id": 100, "username": "rizky.p", "full_name": "Rizky Pratama", "role": "cleaner", "phone": "0813-2201-1100", "shift": "Pagi", "pin_active": true, "is_active": true, "assigned_area_ids": [2, 9], "joined_at": "2023-01-10" },
     { "id": 101, "username": "budi.s", "full_name": "Budi Santoso", "role": "cleaner", "phone": "0813-2201-1101", "shift": "Pagi", "pin_active": true, "is_active": true, "assigned_area_ids": [1, 4, 6], "joined_at": "2023-03-15" },

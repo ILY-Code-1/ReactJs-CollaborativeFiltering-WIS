@@ -23,12 +23,6 @@ export interface AppMeta {
   timezone_label: string;
 }
 
-export interface DemoAccount {
-  username: string;
-  pin: string;
-  user_id: number;
-}
-
 export interface DummyUser {
   id: number;
   username: string;
@@ -232,7 +226,6 @@ export interface SystemSettings {
 
 export interface DummyDatabase {
   meta: AppMeta;
-  demo_accounts: DemoAccount[];
   users: DummyUser[];
   area_categories: AreaCategory[];
   master_materials: MasterMaterial[];
