@@ -9,7 +9,6 @@ import {
   getRefreshToken,
   saveTokens,
 } from '../utils/storage';
-import { mockApiAdapter } from './mockAdapter';
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
@@ -21,34 +20,27 @@ interface QueuedRequest {
 }
 
 const rawApiBaseUrl = String(import.meta.env.VITE_API_BASE_URL ?? '').trim();
-const rawMockFlag = String(import.meta.env.VITE_USE_MOCK_API ?? '')
-  .trim()
-  .toLowerCase();
 
 const isHttpsOrigin =
   typeof window !== 'undefined' && window.location.protocol === 'https:';
 
 /**
  * Base URL API:
- * - Jika `VITE_API_BASE_URL` diset (misal di `.env` lokal) -> pakai itu.
- * - Jika jalan di HTTPS (Vercel) -> pakai `/api` yang diproxy oleh `vercel.json`
- *   ke `http://202.155.13.189` agar tidak terblokir Mixed Content (HTTPS -> HTTP).
- * - Fallback HTTP lokal -> langsung ke `http://202.155.13.189`.
+ * - Di HTTPS (Vercel): jika `VITE_API_BASE_URL` kosong atau masih `http://` (akan kena blokir Mixed Content),
+ *   otomatis pakai `/api` yang diproxy oleh `vercel.json` ke `http://202.155.13.189`.
+ * - Di HTTP lokal: pakai `VITE_API_BASE_URL` atau default `http://202.155.13.189`.
  */
-const API_BASE_URL =
-  rawApiBaseUrl || (isHttpsOrigin ? '/api' : 'http://202.155.13.189');
-
-/**
- * Mode Mock API hanya aktif jika `VITE_USE_MOCK_API=true` diset secara eksplisit.
- */
-export const IS_MOCK_API_ENABLED = rawMockFlag === 'true';
+const API_BASE_URL = isHttpsOrigin
+  ? rawApiBaseUrl.startsWith('https://')
+    ? rawApiBaseUrl
+    : '/api'
+  : rawApiBaseUrl || 'http://202.155.13.189';
 
 const axiosConfig = {
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  ...(IS_MOCK_API_ENABLED ? { adapter: mockApiAdapter } : {}),
 };
 
 /**
