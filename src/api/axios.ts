@@ -25,17 +25,23 @@ const rawMockFlag = String(import.meta.env.VITE_USE_MOCK_API ?? '')
   .trim()
   .toLowerCase();
 
-const API_BASE_URL = rawApiBaseUrl || 'http://202.155.13.189';
+const isHttpsOrigin =
+  typeof window !== 'undefined' && window.location.protocol === 'https:';
 
 /**
- * Mode Mock API:
- * - `VITE_USE_MOCK_API=false` -> selalu pakai Backend Live API.
- * - `VITE_USE_MOCK_API=true`  -> selalu pakai Mock API.
- * - Jika belum diset (misal deploy demo langsung ke Vercel tanpa setup env) ->
- *   otomatis aktif selama `VITE_API_BASE_URL` belum diisi URL backend live.
+ * Base URL API:
+ * - Jika `VITE_API_BASE_URL` diset (misal di `.env` lokal) -> pakai itu.
+ * - Jika jalan di HTTPS (Vercel) -> pakai `/api` yang diproxy oleh `vercel.json`
+ *   ke `http://202.155.13.189` agar tidak terblokir Mixed Content (HTTPS -> HTTP).
+ * - Fallback HTTP lokal -> langsung ke `http://202.155.13.189`.
  */
-export const IS_MOCK_API_ENABLED =
-  rawMockFlag === 'true' || (rawMockFlag === '' && !rawApiBaseUrl);
+const API_BASE_URL =
+  rawApiBaseUrl || (isHttpsOrigin ? '/api' : 'http://202.155.13.189');
+
+/**
+ * Mode Mock API hanya aktif jika `VITE_USE_MOCK_API=true` diset secara eksplisit.
+ */
+export const IS_MOCK_API_ENABLED = rawMockFlag === 'true';
 
 const axiosConfig = {
   baseURL: API_BASE_URL,

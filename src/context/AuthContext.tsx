@@ -99,11 +99,12 @@ function normalizeLoginData(
   );
   const id = Number(rawUser.id ?? jwt.sub ?? jwt.user_id ?? 0);
   const role = normalizeRole(rawUser.role ?? jwt.role);
+  const rawActive = rawUser.is_active ?? rawUser.isActive;
   const isActive =
-    typeof rawUser.is_active === 'boolean'
-      ? rawUser.is_active
-      : typeof rawUser.isActive === 'boolean'
-        ? rawUser.isActive
+    typeof rawActive === 'boolean'
+      ? rawActive
+      : typeof rawActive === 'number'
+        ? rawActive === 1
         : true;
 
   const rawArea =
