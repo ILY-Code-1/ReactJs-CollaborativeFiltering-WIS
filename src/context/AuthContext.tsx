@@ -24,6 +24,7 @@ import {
   AUTH_TOKENS_UPDATED_EVENT,
   clearAuthSession,
   getStoredSession,
+  isMockToken,
   isTokenExpired,
   saveAuthSession,
   saveLastQrToken,
@@ -164,7 +165,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function bootstrapSession() {
       const stored = getStoredSession();
 
-      if (!stored.user || (!stored.accessToken && !stored.refreshToken)) {
+      if (
+        !stored.user ||
+        (!stored.accessToken && !stored.refreshToken) ||
+        isMockToken(stored.accessToken) ||
+        isMockToken(stored.refreshToken)
+      ) {
+        clearAuthSession();
         if (isMounted) {
           resetLocalState();
           setIsInitializing(false);

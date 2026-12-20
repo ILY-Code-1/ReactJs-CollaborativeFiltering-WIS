@@ -114,12 +114,19 @@ export function clearAuthSession(): void {
   window.dispatchEvent(new CustomEvent(AUTH_CLEARED_EVENT));
 }
 
+export function isMockToken(token: string | null): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  return parts[2].startsWith('bW9ja19zaWdf');
+}
+
 /**
  * Checks whether a JWT access token is expired (with 15-second clock skew buffer).
- * Returns true if the token cannot be decoded or its `exp` claim has passed.
+ * Returns true if the token cannot be decoded, is an old mock token, or its `exp` claim has passed.
  */
 export function isTokenExpired(token: string | null): boolean {
-  if (!token) return true;
+  if (!token || isMockToken(token)) return true;
   const parts = token.split('.');
   if (parts.length !== 3) return true;
 

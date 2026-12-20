@@ -81,15 +81,18 @@ function isAuthEndpoint(url?: string): boolean {
 }
 
 /**
- * Calls POST /auth/refresh-token to rotate the access & refresh tokens.
+ * Calls POST /auth/qr-area/refresh-token (for QR sessions) or POST /auth/refresh-token (for Web sessions).
  */
 export async function requestTokenRefresh(
   refreshToken: string,
-  _source: 'web' | 'qr' = getAuthSource(),
+  source: 'web' | 'qr' = getAuthSource(),
 ): Promise<RefreshTokenResponse> {
+  const endpoint =
+    source === 'qr' ? '/auth/qr-area/refresh-token' : '/auth/refresh-token';
+
   const { data } = await refreshClient.post<
     RefreshTokenResponse | { data?: RefreshTokenResponse }
-  >('/auth/refresh-token', {
+  >(endpoint, {
     refresh_token: refreshToken,
   } satisfies RefreshTokenRequest);
 
